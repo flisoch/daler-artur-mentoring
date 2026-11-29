@@ -19,6 +19,8 @@
 #include "HashNode.h"
 #include "KeyHash.h"
 #include <cstddef>
+#include <mutex>
+#include <shared_mutex>
 
 // Hash map class template
 template <typename K, typename V, size_t tableSize, typename F = KeyHash<K, tableSize> >
@@ -27,7 +29,8 @@ class HashMap
 public:
     HashMap() :
         table(),
-        hashFunc()
+        hashFunc(),
+        bucketMutexes()
     {
     }
 
@@ -50,6 +53,8 @@ public:
     bool get(const K &key, V &value)
     {
         unsigned long hashValue = hashFunc(key);
+        std::shared_lock<std::shared_mutex> lock(bucketMutexes[hashValue]);
+
         HashNode<K, V> *entry = table[hashValue];
 
         while (entry != NULL) {
@@ -67,6 +72,8 @@ public:
     void put(const K &key, const V &value)
     {
         unsigned long hashValue = hashFunc(key);
+        std::unique_lock<std::shared_mutex> lock(bucketMutexes[hashValue]);
+
         HashNode<K, V> *prev = NULL;
         HashNode<K, V> *entry = table[hashValue];
 
@@ -95,6 +102,8 @@ public:
     void remove(const K &key)
     {
         unsigned long hashValue = hashFunc(key);
+        std::unique_lock<std::shared_mutex> lock(bucketMutexes[hashValue]);
+
         HashNode<K, V> *prev = NULL;
         HashNode<K, V> *entry = table[hashValue];
 
@@ -126,4 +135,6 @@ private:
     // hash table
     HashNode<K, V> *table[tableSize];
     F hashFunc;
+
+    std::shared_mutex bucketMutexes[tableSize];
 };

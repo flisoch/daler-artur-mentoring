@@ -7,8 +7,10 @@ using namespace std;
 
 struct MyKeyHash {
     unsigned long operator()(const int& k) const
-    {
-        return k % 10;
+    {   
+        const int remainder = k % 10;
+
+        return static_cast<unsigned long>(remainder < 0 ? 10 + remainder : remainder);
     }
 };
 

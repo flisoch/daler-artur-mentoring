@@ -1,9 +1,14 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <ctime>
 #include <sched.h> 
 #include <stdexcept>
+#include <algorithm> 
+#include <cstdint>
+#include <ostream>
+#include <vector>
 
 void clean_up_cpu_cache()
 {
@@ -68,7 +73,7 @@ Percentiles get_percentiles(std::vector<int64_t>& latencies)
     
     auto percentile = [&](double p) -> int64_t 
     {
-        size_t index = std::ceil(p / 100.0 * latencies.size()) - 1;
+        size_t index = static_cast<size_t>(std::ceil(p / 100.0 * latencies.size()) - 1);
         return latencies[index];
     };
 
@@ -84,17 +89,17 @@ Percentiles get_percentiles(std::vector<int64_t>& latencies)
     };
 }
 
-void pin_this_thread(int cpu)
-{
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(cpu, &set);
+// void pin_this_thread(int cpu)
+// {
+//     cpu_set_t set;
+//     CPU_ZERO(&set);
+//     CPU_SET(cpu, &set);
 
-    if (sched_setaffinity(0, sizeof(cpu_set_t), &set) != 0)
-    {
-        throw std::runtime_error("sched_setaffinity failed");
-    }
-}
+//     if (sched_setaffinity(0, sizeof(cpu_set_t), &set) != 0)
+//     {
+//         throw std::runtime_error("sched_setaffinity failed");
+//     }
+// }
 
 class Timer
 {
@@ -110,7 +115,7 @@ public:
     }
 
     // in nanoseconds
-    size_t elapsed_time()
+    long elapsed_time()
     {
         return (end_time_.tv_sec - start_time_.tv_sec) * 1'000'000'000 
             + (end_time_.tv_nsec - start_time_.tv_nsec);

@@ -1,6 +1,7 @@
 set(tests
 	simple
 	complex
+	concurrent
 	)
 
 add_custom_target(test_build)
