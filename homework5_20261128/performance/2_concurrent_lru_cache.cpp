@@ -137,7 +137,7 @@ bool correctness_test()
 }
 
 static constexpr size_t CACHE_ELEMENTS = 100000;
-static constexpr size_t THREAD_COUNT = 10;
+static constexpr size_t THREAD_COUNT = 16;
 using TConcurrentLRUCache = ConcurrentLRUCache<CACHE_ELEMENTS, THREAD_COUNT * 4>;
 
 void benchmark_LRUCache(size_t cache_elements)
@@ -236,3 +236,18 @@ int main()
     benchmark_LRUCache(CACHE_ELEMENTS);
     benchmark_ConcurrentLRUCache();
 }
+
+/*
+ daler-yuldashev@msk-ws-22  ~/daler-artur-mentoring/homework5_20261128/performance   master ±  ./a.out
+Correctness test: PASSED
+9 runs per configuration, 100000 elements, 32 concurrent buckets
+Cache        Workers  Workload ms   Total ms   Workload speedup   Checksum
+LRU                1       12.613     12.613             1.00x   101248425000
+Concurrent         1       23.675     23.787             0.53x    89998650000
+Concurrent         2       18.187     18.257             0.69x    87179573136
+Concurrent         4       12.241     12.335             1.03x    74573134128
+Concurrent         6       14.439     14.632             0.87x    89446610096
+Concurrent         8        6.708      6.925             1.88x    82916972320
+Concurrent        12       11.638     11.947             1.08x    75120200246
+Concurrent        16        5.262      5.624             2.40x    63530539193
+*/
