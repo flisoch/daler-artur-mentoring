@@ -18,26 +18,30 @@
 
 #include "HashNode.h"
 #include "KeyHash.h"
+#include <atomic>
 #include <cstddef>
+#include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <vector>
 
 // Hash map class template
-template <typename K, typename V, size_t tableSize, typename F = KeyHash<K, tableSize> >
+template <typename K, typename V, typename F>
 class HashMap
 {
 public:
-    HashMap() :
+    HashMap(size_t tableSize) :
         table(),
         hashFunc(),
-        bucketMutexes()
+        bucketMutexes(std::make_unique<std::shared_mutex[]>(tableSize))
     {
+        table.reserve(tableSize);
     }
 
     ~HashMap()
     {
         // destroy all buckets one by one
-        for (size_t i = 0; i < tableSize; ++i) {
+        for (size_t i = 0; i < table.size(); ++i) {
             HashNode<K, V> *entry = table[i];
 
             while (entry != NULL) {
@@ -52,10 +56,12 @@ public:
 
     bool get(const K &key, V &value)
     {
-        unsigned long hashValue = hashFunc(key);
-        std::shared_lock<std::shared_mutex> lock(bucketMutexes[hashValue]);
+        std::shared_lock<std::shared_mutex> globalLock(globalMutex);
 
-        HashNode<K, V> *entry = table[hashValue];
+        unsigned long index = hashFunc(key) % table.capacity();
+        std::shared_lock<std::shared_mutex> lock(bucketMutexes[index]);
+
+        HashNode<K, V> *entry = table[index];
 
         while (entry != NULL) {
             if (entry->getKey() == key) {
@@ -71,11 +77,19 @@ public:
 
     void put(const K &key, const V &value)
     {
-        unsigned long hashValue = hashFunc(key);
-        std::unique_lock<std::shared_mutex> lock(bucketMutexes[hashValue]);
+        std::shared_lock<std::shared_mutex> globalLock(globalMutex);
+
+        if (size.load(std::memory_order::relaxed) > table.size() * maxLoadFactor)
+        {
+            globalLock.unlock();
+            rehash();
+        }
+
+        unsigned long index = hashFunc(key) % table.capacity();
+        std::unique_lock<std::shared_mutex> lock(bucketMutexes[index]);
 
         HashNode<K, V> *prev = NULL;
-        HashNode<K, V> *entry = table[hashValue];
+        HashNode<K, V> *entry = table[index];
 
         while (entry != NULL && entry->getKey() != key) {
             prev = entry;
@@ -87,7 +101,8 @@ public:
 
             if (prev == NULL) {
                 // insert as first bucket
-                table[hashValue] = entry;
+                table[index] = entry;
+                size.fetch_add(1, std::memory_order_relaxed);
 
             } else {
                 prev->setNext(entry);
@@ -130,11 +145,39 @@ public:
     }
 
 private:
+    void rehash()
+    {
+        std::unique_lock<std::shared_mutex> globalLock(globalMutex);
+
+        std::vector<HashNode<K, V>> newTable(table.capacity() * 2, nullptr);
+
+        for (size_t i = 0; i < table.size(); ++i)
+        {
+            HashNode<K, V> *entry = table[i];
+
+            while (entry != nullptr) {
+                unsigned long index = hashFunc(entry->getKey()) % newTable.capacity();
+
+                HashNode<K, V> *next = entry->getNext();
+                newTable[index] = entry;
+                entry->setNext(newTable[newIdx]);
+                entry = next;
+            }
+
+            table[i] = NULL;
+        }
+    }
+
+private:
     HashMap(const HashMap & other);
     const HashMap & operator=(const HashMap & other);
     // hash table
-    HashNode<K, V> *table[tableSize];
+    std::vector<HashNode<K, V>*> table;
+    // HashNode<K, V> *table[tableSize];
     F hashFunc;
 
-    std::shared_mutex bucketMutexes[tableSize];
+    std::unique_ptr<std::shared_mutex[]> bucketMutexes;
+    std::shared_mutex globalMutex;
+    std::atomic<int> size = 0;
+    static constexpr double maxLoadFactor = 0.75;
 };
