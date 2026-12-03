@@ -250,4 +250,18 @@ Concurrent         6       14.439     14.632             0.87x    89446610096
 Concurrent         8        6.708      6.925             1.88x    82916972320
 Concurrent        12       11.638     11.947             1.08x    75120200246
 Concurrent        16        5.262      5.624             2.40x    63530539193
+
+
+Without Alignas:
+
+9 runs per configuration, 100000 elements, 32 concurrent buckets
+Cache        Workers  Workload ms   Total ms   Workload speedup   Checksum
+LRU                1       12.357     12.357             1.00x   101248425000
+Concurrent         1       23.540     23.584             0.52x    89998650000
+Concurrent         2       19.700     19.752             0.63x    87759751312
+Concurrent         4       14.039     14.129             0.88x    87936674373
+Concurrent         6       15.657     15.812             0.79x    89703350128
+Concurrent         8        8.602      8.826             1.44x    81258862689
+Concurrent        12       11.885     12.268             1.04x    80654011628
+Concurrent        16        7.087      7.428             1.74x    66497760938
 */
