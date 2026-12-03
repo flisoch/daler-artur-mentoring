@@ -10,6 +10,7 @@
 #include <vector>
 #include <iostream>
 #include <thread>
+#include <barrier>
 
 #include "../../utils/benchmarks_utils.hpp"
 
@@ -93,14 +94,14 @@ public:
 
     int get(int key) {
         size_t index = THash{}(key) % BucketCount;
-        std::scoped_lock<std::mutex> lock(mutexes_[index]);
+        std::scoped_lock<std::mutex> lock(mutexes_[index].mutex);
 
         return caches_[index]->get(key);;
     }
 
     void put(int key, int value) {
         size_t index = THash{}(key) % BucketCount;
-        std::scoped_lock<std::mutex> lock(mutexes_[index]);
+        std::scoped_lock<std::mutex> lock(mutexes_[index].mutex);
 
         caches_[index]->put(key, value);
     }
@@ -108,8 +109,12 @@ public:
 private:
 
     std::vector<std::unique_ptr<LRUCache<THash>>> caches_;
-    std::vector<std::mutex> mutexes_;
+    struct alignas(64) BucketMutex {
+        std::mutex mutex;
+    };
+    std::vector<BucketMutex> mutexes_;
 };
+
 
 bool correctness_test()
 {
@@ -131,9 +136,9 @@ bool correctness_test()
     return is_correct;
 }
 
-static constexpr size_t CACHE_ELEMENTS = 10000;
-static constexpr size_t THREAD_COUNT = 6;
-using TConcurrentLRUCache = ConcurrentLRUCache<CACHE_ELEMENTS, CACHE_ELEMENTS/THREAD_COUNT>;
+static constexpr size_t CACHE_ELEMENTS = 100000;
+static constexpr size_t THREAD_COUNT = 10;
+using TConcurrentLRUCache = ConcurrentLRUCache<CACHE_ELEMENTS, THREAD_COUNT * 4>;
 
 void benchmark_LRUCache(size_t cache_elements)
 {
@@ -160,7 +165,7 @@ void benchmark_LRUCache(size_t cache_elements)
     }
 
     // get 2x, some may be -1
-    int sum = 0;
+    int64_t sum = 0;
 
     for (size_t i = 0 ; i < cache_elements * 2; ++i)
     {
@@ -172,7 +177,7 @@ void benchmark_LRUCache(size_t cache_elements)
     std::cout << "Elapsed time: " << timer.elapsed_time() << "\n";
 }
 
-void worker_function(TConcurrentLRUCache& cache, size_t worker_index)
+int worker_function(TConcurrentLRUCache& cache, size_t worker_index)
 {
     // put
     for (size_t i = worker_index; i < CACHE_ELEMENTS; i += THREAD_COUNT)
@@ -192,14 +197,14 @@ void worker_function(TConcurrentLRUCache& cache, size_t worker_index)
     }
 
     // get 2x, some may be -1
-    int sum = 0;
+    int64_t sum = 0;
 
-    for (size_t i = worker_index ; size_t(i) < CACHE_ELEMENTS * 2; i += THREAD_COUNT * 2)
+    for (size_t i = worker_index ; size_t(i) < CACHE_ELEMENTS * 2; i += THREAD_COUNT)
     {
         sum += cache.get(static_cast<int>(i));
     }
 
-    std::cout << sum << "\n";
+    return sum;
 }
 
 void benchmark_ConcurrentLRUCache()
@@ -223,7 +228,6 @@ void benchmark_ConcurrentLRUCache()
     timer.end();
     std::cout << "Elapsed time: " << timer.elapsed_time() << "\n";
 }
-
 
 int main()
 {
